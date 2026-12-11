@@ -74,8 +74,9 @@ jobs:
           set -euo pipefail
           cd "$APP_DIR"
           compose=(docker compose --env-file .env.demo -f compose.yaml -f compose.demo.yaml -f compose.aws.yaml --profile cache)
+          # </dev/null: sin esto, docker exec lee de la entrada estándar el resto del script (bash -s) y lo descarta.
           mkdir -p ~/respaldos
-          "${compose[@]}" exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > ~/respaldos/mayorista-$(date +%Y%m%d-%H%M%S).sql.gz
+          "${compose[@]}" exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' </dev/null | gzip > ~/respaldos/mayorista-$(date +%Y%m%d-%H%M%S).sql.gz
           git fetch --quiet origin
           git checkout --quiet --detach "$RELEASE"
           sed -i "s/^RELEASE_SHA=.*/RELEASE_SHA=$RELEASE/" .env.demo
