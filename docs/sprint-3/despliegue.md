@@ -128,16 +128,26 @@ El script respalda PostgreSQL en `~/respaldos`, cambia el código y `RELEASE_SHA
 
 ### Despliegue continuo (CD)
 
-`deploy-ec2.yml` se ejecuta a mano desde *Actions* y no corre hasta configurar en *Settings → Secrets and variables → Actions*:
+La cadena es automática en cada push a `main`:
+
+1. **Verificar aplicación** (`ci.yml`) ejecuta las pruebas.
+2. Si pasan, **Preparar imágenes para AWS** (`aws-images.yml`) construye, comprueba y publica en GHCR las imágenes de ese commit.
+3. Si se publican, **Desplegar en EC2** (`deploy-ec2.yml`) entra a la instancia, respalda PostgreSQL, cambia `RELEASE_SHA`, descarga las imágenes, reinicia la pila y ejecuta la prueba de humo contra https://mayoristapro.shop.
+
+El SSH no usa la IP pública ni el puerto 22 abierto: pasa por el túnel `mayoristapro-ec2`, que publica `ssh.mayoristapro.shop` hacia `ssh://localhost:22`. El runner se conecta con `cloudflared access ssh`, protegido por un token de servicio de Cloudflare Access. El grupo de seguridad sigue sin puertos de entrada para Internet.
+
+Configuración en *Settings → Secrets and variables → Actions*:
 
 | Nombre | Tipo | Valor |
 |---|---|---|
-| `EC2_HOST` | secret | IP pública o DNS de la instancia |
-| `EC2_USER` | secret | Usuario SSH (por ejemplo `ubuntu` o `ec2-user`) |
-| `EC2_SSH_KEY` | secret | Contenido de la llave privada `.pem` |
+| `EC2_HOST` | secret | `ssh.mayoristapro.shop` |
+| `EC2_USER` | secret | Usuario SSH de la instancia (`ec2-user`) |
+| `EC2_SSH_KEY` | secret | Llave privada creada solo para el despliegue |
+| `CF_ACCESS_CLIENT_ID` | secret | ID del token de servicio de Cloudflare Access |
+| `CF_ACCESS_CLIENT_SECRET` | secret | Secreto del token de servicio |
 | `EC2_APP_DIR` | variable | Carpeta del repositorio en la instancia |
 
-El grupo de seguridad debe permitir SSH (puerto 22) desde GitHub Actions. Si solo se permite desde tu IP, actualiza a mano como se explica abajo.
+El workflow también puede lanzarse a mano desde *Actions* con un SHA concreto.
 
 ## 5. Verificación
 
