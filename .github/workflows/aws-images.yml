@@ -1,5 +1,10 @@
 name: Preparar imágenes para AWS
 on:
+  # Despliegue continuo: cuando «Verificar aplicación» pasa en main, se publican las imágenes de ese commit.
+  workflow_run:
+    workflows: ['Verificar aplicación']
+    types: [completed]
+    branches: [main]
   pull_request:
     paths:
       - '.github/workflows/aws-images.yml'
@@ -14,16 +19,20 @@ permissions:
 
 jobs:
   images:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
       - name: Construir y comprobar las imágenes
         shell: bash
         run: |
           set -euo pipefail
           export GHCR_IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
-          export RELEASE_SHA="$GITHUB_SHA"
           export PUBLIC_BASE_URL=https://mayoristapro.shop
           export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           export ADMIN_PASSWORD="$(openssl rand -hex 24)"
@@ -42,7 +51,7 @@ jobs:
           count=$("${compose[@]}" exec -T db psql -U mayorista -d mayorista -Atc 'SELECT count(*) FROM demo_mayoristapro150.products')
           test "$count" = 450
       - name: Publicar imágenes del commit
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name != 'pull_request'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -50,5 +59,5 @@ jobs:
           set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           for service in api web ai; do
-            docker push "ghcr.io/${GITHUB_REPOSITORY,,}-$service:$GITHUB_SHA"
+            docker push "ghcr.io/${GITHUB_REPOSITORY,,}-$service:$RELEASE_SHA"
           done
